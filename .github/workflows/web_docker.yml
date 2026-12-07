@@ -32,15 +32,21 @@ concurrency:
 jobs:
   prova-stack-web:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Controllo dello script (shellcheck)
-        run: shellcheck docker/prova-web.sh
+        run: shellcheck docker/prova-web.sh docker/web/prova-pubblico.sh
 
       - name: Build, avvio e verifiche
         # In caso di fallimento lo script stampa i registri dei container
         # prima di togliere lo stack.
         run: bash docker/prova-web.sh
+
+      - name: Stack esposto tramite proxy (docker/web/)
+        # Stesso stack con compose.pubblico.yml: pagina e login passano dal
+        # proxy, database e API non pubblicano porte, un indirizzo non
+        # ammesso riceve 403.
+        run: bash docker/web/prova-pubblico.sh

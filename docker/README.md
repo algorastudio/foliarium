@@ -6,6 +6,9 @@ da `docker compose`.
 > Questa pagina riguarda l'interfaccia **web**. La demo che mostra ai clienti
 > l'applicazione desktop dentro il browser è un'altra cosa e sta in
 > [`docker/demo/`](demo/README.md).
+>
+> Per usare lo stack web da altre macchine (porte chiuse, password
+> obbligatorie, proxy con HTTPS) vedi [`docker/web/`](web/README.md).
 
 ## Quick start
 

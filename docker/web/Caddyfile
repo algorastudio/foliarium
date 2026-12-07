@@ -1,0 +1,32 @@
+# Proxy dello stack web di Foliarium (docker/web/compose.pubblico.yml).
+#
+# WEB_SITO:       dominio, https://<indirizzo IP> oppure http://:80
+# WEB_IP_AMMESSI: indirizzi o reti ammessi, separati da spazi
+#
+# Niente Basic Auth qui: il frontend manda «Authorization: Bearer <token>»
+# a ogni chiamata dell'API, e quell'intestazione prenderebbe il posto delle
+# credenziali Basic, che il proxy rifiuterebbe. Il controllo d'accesso del
+# proxy e' quindi per indirizzo; il login vero resta quello dell'app.
+
+{$WEB_SITO} {
+	@non_ammessi not remote_ip {$WEB_IP_AMMESSI}
+	respond @non_ammessi "Accesso non consentito." 403
+
+	header {
+		# Una demo non deve comparire nei motori di ricerca.
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	encode zstd gzip
+
+	reverse_proxy app:8765
+
+	log {
+		output stdout
+		format console
+	}
+}

@@ -496,6 +496,13 @@ rotta in silenzio.
 - **Nomi fissi nel compose** (`foliarium-db`, `foliarium-app`, volume
   `foliarium_db_data`): `prova-web.sh` si rifiuta di partire se esistono,
   perché la pulizia finale cancellerebbe il volume.
+- **Esposto in rete: `docker/web/compose.pubblico.yml`**, aggiunto al
+  compose in radice. Toglie le porte di `db` e `app` (`!reset`, Compose
+  ≥ 2.24), rende obbligatorie le password e mette davanti Caddy con un
+  filtro per indirizzo (`WEB_IP_AMMESSI`). **Niente Basic Auth sul proxy:**
+  il frontend manda `Authorization: Bearer` a ogni chiamata e quella
+  intestazione sostituirebbe le credenziali Basic. Prova:
+  `docker/web/prova-pubblico.sh`, nello stesso workflow.
 
 ---
 
