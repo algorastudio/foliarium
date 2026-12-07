@@ -816,6 +816,26 @@ def resolve_sql_dir(install_dir: Path) -> Path:
     return candidates[0]
 
 
+def password_db_precedente(config_file: Path) -> str | None:
+    """
+    La password del database scritta dall'installazione precedente.
+
+    Aggiornando sopra un archivio esistente, il ruolo applicativo c'è già e
+    l'applicazione può avere la sua password salvata (QSettings o keyring).
+    Riusare quella di config.ini lascia valide tutte e due; generarne una
+    nuova cambiava config.ini ma non il ruolo, e l'applicazione non entrava.
+    """
+    if not config_file.exists():
+        return None
+    config = configparser.ConfigParser()
+    try:
+        config.read(config_file, encoding="utf-8")
+    except (configparser.Error, OSError, UnicodeDecodeError):
+        return None
+    password = config.get("database", "password", fallback="").strip()
+    return password or None
+
+
 def admin_esiste(pg_bin: Path, port: int, db_name: str, password: str) -> bool:
     """
     L'utente applicativo admin c'è già? Su un archivio esistente lo script di
@@ -913,6 +933,10 @@ def setup(
         log("Assicurarsi che PostgreSQL sia incluso nel pacchetto di installazione.")
         return False
 
+    if db_password is None and (pg_data / "PG_VERSION").exists():
+        db_password = password_db_precedente(config_file)
+        if db_password is not None:
+            log("Archivio esistente: riuso la password del database di config.ini.")
     if db_password is None:
         db_password = generate_password(16)
     if admin_password is None:
@@ -1042,10 +1066,14 @@ def setup(
         # Il ruolo applicativo e' creato SUPERUSER: REFRESH MATERIALIZED VIEW,
         # CREATE VIEW e le migrazioni di schema auto-applicate all'avvio
         # richiedono privilegi DDL/ownership che un ruolo limitato non ha.
+        # Se esiste gia' riceve comunque la password che va in config.ini:
+        # altrimenti, su un archivio esistente, config.ini avrebbe una
+        # password che il ruolo non accetta.
         run_psql(pg_bin, port,
                  f"DO $$ BEGIN "
                  f"IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='{db_user}') THEN "
                  f"CREATE ROLE {db_user} LOGIN SUPERUSER PASSWORD '{db_password}'; "
+                 f"ELSE ALTER ROLE {db_user} PASSWORD '{db_password}'; "
                  f"END IF; END $$;",
                  password=db_password)
 

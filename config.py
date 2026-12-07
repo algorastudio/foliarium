@@ -1,6 +1,6 @@
 # config.py
 
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.1.3"
 APP_NAME    = "Foliarium"
 APP_SUBTITLE = "Archivio Catastale Storico"
 
