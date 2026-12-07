@@ -133,18 +133,21 @@ intestazioni_di_sicurezza() {
         && contiene "$intestazioni" 'X-Frame-Options: DENY'
 }
 
-senza_porta() {  # senza_porta <servizio> <porta interna>
+senza_porta() {  # senza_porta <container>
+    # `docker port` elenca solo le porte pubblicate sull'host. Non
+    # `docker compose port`: su una porta non pubblicata stampa
+    # «invalid IP:0» invece di niente.
     local uscita
-    uscita="$("${COMPOSE[@]}" port "$1" "$2" 2>/dev/null)"
+    uscita="$(docker port "$1" 2>&1)"
     dettaglio="${uscita:-nessuna porta pubblicata}"
-    [ -z "$uscita" ] || [ "$uscita" = ":0" ]
+    [ -z "$uscita" ]
 }
 
 verifica "pagina servita dal proxy" pagina_dal_proxy
 verifica "login di admin attraverso il proxy" login_dal_proxy
 verifica "intestazioni del proxy presenti" intestazioni_di_sicurezza
-verifica "database senza porte sull'host" senza_porta db 5432
-verifica "API senza porte sull'host" senza_porta app 8765
+verifica "database senza porte sull'host" senza_porta foliarium-db
+verifica "API senza porte sull'host" senza_porta foliarium-app
 
 # Un solo indirizzo ammesso, che non e' quello della prova: deve essere 403.
 indirizzo_non_ammesso_rifiutato() {
