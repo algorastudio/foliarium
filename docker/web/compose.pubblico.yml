@@ -1,0 +1,71 @@
+# Stack web di Foliarium raggiungibile da altre macchine.
+#
+# Si aggiunge a docker-compose.yml in radice, non lo sostituisce:
+#
+#   docker compose --env-file docker/web/pubblico.env \
+#       -f docker-compose.yml -f docker/web/compose.pubblico.yml up -d --build
+#
+# Rispetto al compose di sviluppo:
+#   - l'unico container raggiungibile da fuori e' il proxy Caddy;
+#   - database e API non pubblicano piu' porte sull'host;
+#   - le password non hanno default: senza, il compose non parte;
+#   - il proxy risponde solo agli indirizzi di WEB_IP_AMMESSI.
+#
+# Guida: docker/web/README.md. Richiede Docker Compose 2.24 o successivo
+# (per «!reset»).
+
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASS:?imposta DB_PASS in docker/web/pubblico.env}
+      FOLIARIUM_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?imposta ADMIN_PASSWORD in docker/web/pubblico.env}
+      # Facoltativa: crea l'utente `demo` e carica l'archivio dimostrativo,
+      # solo alla prima inizializzazione (volume vuoto).
+      FOLIARIUM_DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    # Il database resta sulla rete interna del compose. Per psql:
+    #   docker compose exec db psql -U postgres catasto_storico
+    ports: !reset []
+
+  app:
+    environment:
+      DB_PASS: ${DB_PASS:?imposta DB_PASS in docker/web/pubblico.env}
+    # Raggiungibile solo dal proxy: dall'esterno non si deve poter saltare
+    # il filtro sugli indirizzi.
+    ports: !reset []
+
+  proxy:
+    image: ${WEB_IMMAGINE_PROXY:-caddy:2-alpine}
+    container_name: foliarium-proxy
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      # Un dominio (HTTPS automatico), un indirizzo IP con https:// davanti
+      # (certificato interno di Caddy) oppure «http://:80» (solo HTTP).
+      WEB_SITO: ${WEB_SITO:-http://:80}
+      # Indirizzi ammessi, separati da spazi. private_ranges = rete locale
+      # (10/8, 172.16/12, 192.168/16, loopback e gli equivalenti IPv6).
+      WEB_IP_AMMESSI: ${WEB_IP_AMMESSI:-private_ranges}
+    volumes:
+      - ./docker/web/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificati e stato di Caddy: devono sopravvivere ai riavvii.
+      - foliarium_caddy_dati:/data
+      - foliarium_caddy_conf:/config
+    ports:
+      - "${WEB_PORTA_HTTP:-80}:80"
+      - "${WEB_PORTA_HTTPS:-443}:443"
+      - "${WEB_PORTA_HTTPS:-443}:443/udp"
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+volumes:
+  foliarium_caddy_dati:
+    name: foliarium_caddy_dati
+  foliarium_caddy_conf:
+    name: foliarium_caddy_conf

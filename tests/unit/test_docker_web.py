@@ -26,6 +26,8 @@ RADICE = Path(__file__).resolve().parents[2]
 DOCKERFILE = RADICE / "Dockerfile"
 WORKFLOW_AZURE = RADICE / ".github" / "workflows" / "main_foliarium.yml"
 PROVA = RADICE / "docker" / "prova-web.sh"
+PROVA_PUBBLICO = RADICE / "docker" / "web" / "prova-pubblico.sh"
+COMPOSE_PUBBLICO = RADICE / "docker" / "web" / "compose.pubblico.yml"
 
 
 def _sorgenti_copiate() -> list[str]:
@@ -85,15 +87,17 @@ def test_niente_dipendenze_dell_applicazione_desktop():
     assert "QT_QPA_PLATFORM" not in DOCKERFILE.read_text(encoding="utf-8")
 
 
-def test_prova_sintassi_bash():
-    subprocess.run(["bash", "-n", str(PROVA)], check=True)
+@pytest.mark.parametrize("script", [PROVA, PROVA_PUBBLICO], ids=lambda p: p.name)
+def test_prova_sintassi_bash(script):
+    subprocess.run(["bash", "-n", str(script)], check=True)
 
 
-def test_prova_senza_grep_q_in_coda_a_una_pipe():
+@pytest.mark.parametrize("script", [PROVA, PROVA_PUBBLICO], ids=lambda p: p.name)
+def test_prova_senza_grep_q_in_coda_a_una_pipe(script):
     # Con `set -o pipefail`, `comando | grep -q testo` fallisce a caso: grep
     # esce al primo riscontro, il comando a monte riceve SIGPIPE e la pipe
     # risulta fallita anche se il testo c'era (vedi test_demo_script.py).
-    testo = PROVA.read_text(encoding="utf-8")
+    testo = script.read_text(encoding="utf-8")
     assert "pipefail" in testo
     colpevoli = [
         riga.strip() for riga in testo.splitlines()
@@ -101,3 +105,47 @@ def test_prova_senza_grep_q_in_coda_a_una_pipe():
         and not riga.lstrip().startswith("#")
     ]
     assert colpevoli == []
+
+
+def _servizi_compose_pubblico() -> dict[str, str]:
+    """Il testo di ogni servizio di compose.pubblico.yml, per nome.
+
+    Niente parser YAML: il file usa il tag `!reset` di Compose, che
+    `yaml.safe_load` rifiuta.
+    """
+    servizi: dict[str, str] = {}
+    corrente = None
+    for riga in COMPOSE_PUBBLICO.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^  (\w+):\s*$", riga)
+        if m:
+            corrente = m.group(1)
+            servizi[corrente] = ""
+        elif re.match(r"^\S", riga):
+            corrente = None
+        elif corrente:
+            servizi[corrente] += riga + "\n"
+    return servizi
+
+
+def test_compose_pubblico_solo_il_proxy_pubblica_porte():
+    # Se db o app pubblicassero una porta, dall'esterno si potrebbe
+    # saltare il filtro per indirizzo del proxy.
+    servizi = _servizi_compose_pubblico()
+    assert "ports: !reset []" in servizi["db"]
+    assert "ports: !reset []" in servizi["app"]
+    assert ":80" in servizi["proxy"] and ":443" in servizi["proxy"]
+
+
+def test_compose_pubblico_password_senza_default():
+    # I default di sviluppo (postgres / admin123) non devono valere su un
+    # server raggiungibile da altre macchine: `:?` ferma il compose.
+    testo = COMPOSE_PUBBLICO.read_text(encoding="utf-8")
+    assert "${DB_PASS:?" in testo
+    assert "${ADMIN_PASSWORD:?" in testo
+    assert "admin123" not in testo
+
+
+def test_compose_pubblico_file_di_configurazione_fuori_da_git():
+    ignorati = (RADICE / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "docker/web/pubblico.env" in ignorati
+    assert (RADICE / "docker" / "web" / "pubblico.env.example").exists()
