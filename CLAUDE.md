@@ -4,7 +4,7 @@
 
 **Foliarium** is a desktop application for managing historical Italian cadastral records (archivio catastale storico). It allows archivists to search, insert, and export property records (partite catastali) and owners (possessori).
 
-- **Current version:** 1.1.2
+- **Current version:** 1.1.3
 - **Author:** Marco Santoro / Algora Studio
 - **Primary platform:** Windows 10+
 - **Code/UI language:** Italian
@@ -577,6 +577,13 @@ installare a parte. Tre ingredienti, preparati dalla pipeline in
   generata non serve a nulla. `admin_esiste()` lo controlla prima del
   bootstrap e il file, che l'installer apre a fine installazione, dice che
   la password è invariata.
+- **Password del database in aggiornamento:** su un archivio esistente
+  (`PG_VERSION` presente) il setup riusa la password di `config.ini`
+  (`password_db_precedente()`), e il ruolo `foliarium`, se esiste già,
+  riceve comunque con `ALTER ROLE` la password scritta in `config.ini`.
+  Generarne una nuova senza assegnarla al ruolo lasciava `config.ini` con
+  una password che il ruolo rifiutava; cambiarla senza necessità invalida
+  quella salvata dall'applicazione (QSettings/keyring).
 - **Validazione:** il job `valida-installer` compila l'installer contro un
   `dist/` fittizio e gira **anche sulle pull request**, dove il build vero è
   escluso. Senza, un errore di sintassi nell'installer si scoprirebbe solo

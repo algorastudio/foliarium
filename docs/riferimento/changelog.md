@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.1.3 — 2026-12-07 — Password del database dopo l'aggiornamento
+
+Sostituisce la v1.1.2. Comprende le novità della v1.1.0 e le correzioni
+della v1.1.1 e della v1.1.2: vedere il
+[changelog completo](https://github.com/algorastudio/foliarium/blob/main/docs/riferimento/changelog.md).
+
+- **Dopo un aggiornamento l'applicazione poteva non collegarsi al
+  database** («autenticazione con password fallita per l'utente
+  foliarium»). Il setup generava una password nuova e la scriveva in
+  `config.ini`, ma il ruolo `foliarium` esisteva già e la conservava
+  vecchia. Ora, su un archivio esistente, il setup riusa la password di
+  `config.ini` e in ogni caso la assegna al ruolo: valgono sia
+  `config.ini` sia la password già salvata dall'applicazione.
+
 ## v1.1.2 — 2026-11-15 — Aggiornamento sopra un'installazione esistente
 
 Sostituisce la v1.1.1. Comprende le novità della v1.1.0 e la correzione

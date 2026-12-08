@@ -634,3 +634,74 @@ class TestCredenzialiQuandoAdminEsisteGia:
         ) is True
         testo = credenziali.read_text(encoding="utf-8")
         assert ("PasswordAdmin-123456" in testo) is (not admin_presente)
+
+
+class TestPasswordDatabaseInAggiornamento:
+    """
+    Aggiornando sopra un archivio esistente il setup generava una password
+    nuova per il database e la scriveva in config.ini, ma il ruolo
+    'foliarium' esisteva già e la creazione lo saltava: config.ini aveva una
+    password che il ruolo non accettava. Ora il setup riusa quella di
+    config.ini e, in ogni caso, la assegna al ruolo.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _log_isolato(self, monkeypatch):
+        monkeypatch.setattr(sdb, "_LOG_FILE", None)
+        monkeypatch.setattr(sdb, "_SECRETS", [])
+
+    def _config(self, path: Path, password: str = "PasswordVecchia-123") -> Path:
+        path.write_text("[database]\nhost = 127.0.0.1\nport = 5432\n"
+                        f"user = foliarium\npassword = {password}\n", encoding="utf-8")
+        return path
+
+    def test_legge_la_password_di_config_ini(self, tmp_path):
+        assert sdb.password_db_precedente(self._config(tmp_path / "config.ini")) \
+            == "PasswordVecchia-123"
+
+    def test_senza_config_ini_non_c_e_password(self, tmp_path):
+        assert sdb.password_db_precedente(tmp_path / "config.ini") is None
+
+    def test_config_ini_illeggibile_non_ferma_il_setup(self, tmp_path):
+        file = tmp_path / "config.ini"
+        file.write_text("non e' un ini [", encoding="utf-8")
+        assert sdb.password_db_precedente(file) is None
+
+    def _setup_fino_al_ruolo(self, tmp_path, monkeypatch, cluster_esistente: bool):
+        install_dir = tmp_path / "Foliarium"
+        (install_dir / "pgsql" / "bin").mkdir(parents=True)
+        pg_data = install_dir / "pg_data"
+        pg_data.mkdir()
+        if cluster_esistente:
+            (pg_data / "PG_VERSION").write_text("16", encoding="utf-8")
+        config = self._config(install_dir / "config.ini")
+        sql: list[str] = []
+
+        def finto_psql(pg_bin, port, comando, *a, **kw):
+            sql.append(comando)
+            if "pg_roles" in comando:
+                raise sdb.subprocess.CalledProcessError(1, "psql")   # basta così
+
+        monkeypatch.setattr(sdb, "IS_WIN", False)
+        monkeypatch.setattr(sdb, "ferma_server_esistente", lambda *a, **kw: True)
+        monkeypatch.setattr(sdb, "find_free_port", lambda *a, **kw: 5432)
+        monkeypatch.setattr(sdb, "run", lambda *a, **kw: None)
+        monkeypatch.setattr(sdb, "avvia_postgres", lambda *a, **kw: True)
+        monkeypatch.setattr(sdb, "wait_ready", lambda *a, **kw: True)
+        monkeypatch.setattr(sdb, "run_quiet", lambda *a, **kw: _EsitoPsql(stdout=""))
+        monkeypatch.setattr(sdb, "run_psql", finto_psql)
+        monkeypatch.setattr(sdb.time, "sleep", lambda *_: None)
+        assert sdb.setup(install_dir, skip_service=True, config_file=config) is False
+        return sql
+
+    def test_archivio_esistente_riusa_la_password_e_la_assegna_al_ruolo(self, tmp_path, monkeypatch):
+        sql = self._setup_fino_al_ruolo(tmp_path, monkeypatch, cluster_esistente=True)
+        assert "ALTER USER postgres PASSWORD 'PasswordVecchia-123';" in sql
+        ruolo = next(c for c in sql if "pg_roles" in c)
+        assert "ALTER ROLE foliarium PASSWORD 'PasswordVecchia-123'" in ruolo
+
+    def test_installazione_nuova_genera_una_password(self, tmp_path, monkeypatch):
+        sql = self._setup_fino_al_ruolo(tmp_path, monkeypatch, cluster_esistente=False)
+        assert not any("PasswordVecchia-123" in c for c in sql)
+        ruolo = next(c for c in sql if "pg_roles" in c)
+        assert "ELSE ALTER ROLE foliarium PASSWORD" in ruolo
